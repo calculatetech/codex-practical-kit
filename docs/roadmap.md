@@ -33,6 +33,9 @@ No residual risk is accepted.
 
 ## Completed
 
+- ✅ **CPK-071 — Set source version 0.26.2 for the Astra and component updates.**
+- ✅ **CPK-070 — Update the kit’s managed components.**
+- ✅ **CPK-069 — Use GPT-6.3 Astra by default in the live Plan history test.**
 - ✅ **CPK-068 — Repair Windows installation safely.** Detect active RepoWise processes before replacement, preserve native plugin configuration during reinstall, and restore the local installation.
 - ✅ **CPK-067 — Keep current work lean and let Git own history.** Consolidate useful decisions, remove obsolete planning files and spent output, prevent capture replay, and validate without bytecode clutter.
 - ✅ **CPK-066 — Correct runtime identity and install output.**
