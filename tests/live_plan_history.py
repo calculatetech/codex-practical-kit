@@ -107,7 +107,7 @@ def main() -> None:
     if os.environ.get("CPK_RUN_LIVE_PLAN_HISTORY") != "1":
         raise SystemExit("Set CPK_RUN_LIVE_PLAN_HISTORY=1 to use Codex authentication and model quota.")
 
-    model = os.environ.get("CPK_LIVE_MODEL", "gpt-5.6-luna")
+    model = os.environ.get("CPK_LIVE_MODEL", "gpt-6.3-astra")
     server = AppServer()
     try:
         server.send(
