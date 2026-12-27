@@ -33,6 +33,7 @@ No residual risk is accepted.
 
 ## Completed
 
+- ✅ **CPK-077 — Recover RepoWise indexes after refused deletion cleanup.**
 - ✅ **CPK-076 — Set source version 0.27.0 for primary checkout and validation changes.**
 - ✅ **CPK-075 — Keep the primary checkout on main and verify it at publication.**
 - ✅ **CPK-074 — Restore RepoWise edit detection and avoid duplicate refreshes.**

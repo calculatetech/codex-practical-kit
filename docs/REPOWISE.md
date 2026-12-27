@@ -70,6 +70,10 @@ With an existing `HEAD`, the bootstrap also initializes an index that has no com
 
 Each Git worktree keeps its own RepoWise index. Git supplies the shared hook path. See [Primary index](../assets/skills/repository-knowledge/SKILL.md#primary-index) for checkout selection and verification.
 
+If another writer owns an update, the kit waits up to two minutes for its result. When RepoWise refuses to remove many deleted paths, the kit retries an existing refusal before rebuilding. A persistent refusal on a complete, clean checkout with code-generated documentation triggers one fresh traversal. The kit verifies the sync commit against Git. This also applies at startup and during setup of an existing index.
+
+Tracked edits, sparse or assume-unchanged entries, other persistence failures or model-written documentation can block recovery. Resolve the reported condition before trying again. The kit keeps the existing index directory. The separate `repowise reindex` command rebuilds search vectors only.
+
 While MCP runs, an index-only watcher collects working-tree edits and uses the RepoWise debounce period. It does not make model calls. The POSIX launcher ignores file-open and file-close events because these events are not edits. The Windows event source reports change events and does not need this filter.
 
 The MCP configuration starts one installed Python bootstrap on all platforms. This bootstrap starts the watcher before RepoWise MCP. It stops MCP startup if the watcher stops during its readiness check.
