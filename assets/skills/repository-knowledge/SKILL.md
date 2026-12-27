@@ -8,6 +8,7 @@ license: MIT
 ---
 
 <!-- cpk-rule-owner: repository-knowledge -->
+<!-- cpk-rule-guard: Use the primary checkout for the published RepoWise index. -->
 <!-- cpk-rule-guard: Use RepoWise before broad repository exploration. -->
 <!-- cpk-rule-guard: Resolve exact identifiers through `search_codebase(mode="symbol")` and `get_symbol` before native search. -->
 <!-- cpk-rule-guard: A verified `get_symbol` body is source confirmation; do not read it again. -->
@@ -49,6 +50,14 @@ If the lookup requires a fresh graph and the index is stale, check for an update
 Record the indexed revision and freshness in a review packet. A stale index cannot prove absence.
 
 If RepoWise fails, stop and report the missing code graph.
+
+## Primary index
+
+Use the primary checkout for the published RepoWise index. Use a linked worktree’s own index and live files for unpublished changes there. A linked MCP session stays rooted in that worktree.
+
+At local handoff and after integration, return to the [primary checkout](../delivery-lifecycle/references/git-isolation.md#primary-checkout) for indexing. If the primary index is missing or has never synced, use the existing RepoWise startup bootstrap in the primary checkout. Reuse any startup already in progress.
+
+Run `repowise status` there and compare its last sync commit with `git -C "$primary" rev-parse HEAD`. If stale, follow the refresh procedure above in that directory and verify again. Report any remaining gap. A current linked index cannot prove primary freshness.
 
 ## Write authority
 

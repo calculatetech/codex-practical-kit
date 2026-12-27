@@ -4040,6 +4040,43 @@ permissions:
         self.assertNotIn("continue-on-error:", workflow)
         self.assertNotIn("if:", workflow)
 
+    def test_git_isolation_and_local_handoff(self):
+        root = ROOT / "assets/skills/delivery-lifecycle/references"
+        isolation = (root / "git-isolation.md").read_text()
+        self.assertIn("first worktree record of `git worktree list --porcelain -z`", isolation)
+        self.assertIn('git -C "$primary" symbolic-ref --quiet HEAD` returns `refs/heads/main`', isolation)
+        self.assertIn("Stop without moving work or switching branches", isolation)
+        self.assertIn("Develop features only in temporary linked worktrees", isolation)
+        self.assertIn("before the first task edit, including bounded documentation", isolation)
+        self.assertNotIn("On `main`, allow only bounded", isolation)
+        self.assertNotIn("If tracked changes on `main` belong only to the task, create its branch", isolation)
+        handoff = (root / "delivery-lifecycle.md").read_text()
+        self.assertIn("At every local-only handoff", handoff)
+        self.assertIn("path, branch, local commit if any and any uncommitted changes", handoff)
+        self.assertIn("SKILL.md#primary-index", handoff)
+
+    def test_merged_worktree_cleanup(self):
+        root = ROOT / "assets/skills"
+        isolation = (root / "delivery-lifecycle/references/git-isolation.md").read_text()
+        cleanup = isolation.split("## Merged worktree cleanup", 1)[1]
+        remove = cleanup.index('git -C "$primary" worktree remove -- "$task"')
+        for guard in (
+            "successful required CI",
+            "task head is an ancestor",
+            "merged PR links the frozen task head",
+            "registered linked path, branch and HEAD",
+            "locked or active worktree",
+            "untracked and ignored contents",
+            "Stop cleanup if any file",
+        ):
+            self.assertLess(cleanup.index(guard), remove)
+        self.assertIn("without force", cleanup)
+        self.assertIn("directory and its Git worktree registration are gone", cleanup)
+        self.assertIn("report the retained path and reason", cleanup)
+        publication = (root / "publication/references/publication.md").read_text()
+        self.assertLess(publication.index("monitor required post-merge CI"), publication.index("#merged-worktree-cleanup"))
+        self.assertNotIn("Cleanup always needs separate authorization", isolation)
+
     def test_pr_publication_reviews_draft_before_ci(self):
         root = ROOT / "assets" / "skills"
         publication = (root / "publication" / "references" / "publication.md").read_text()
@@ -4075,11 +4112,19 @@ permissions:
         self.assertIn("Apply Plan History handoff from the publishing worktree", publication)
         self.assertLess(
             procedure.rindex("Apply Plan History handoff from the publishing worktree"),
-            procedure.rindex("Find the worktree that contains local `main`"),
+            procedure.rindex("Recheck the primary checkout"),
         )
-        self.assertIn("git merge --ff-only origin/main", publication)
+        self.assertNotIn("Find the worktree that contains local `main`", procedure)
+        self.assertNotIn("Switch it to `main`", procedure)
+        self.assertLess(procedure.index("before push and again immediately before merge"), procedure.index("Push the task branch"))
+        update = procedure.index('git -C "$primary" merge --ff-only --no-overwrite-ignore origin/main')
+        self.assertLess(procedure.index("After either integration path"), update)
+        self.assertLess(update, procedure.index('git -C "$primary" rev-parse HEAD'))
+        self.assertIn("primary is still on `main`", procedure)
+        self.assertIn("authorized direct push of that exact head", procedure)
+        self.assertIn("SKILL.md#primary-index", procedure)
         self.assertIn("local `main` equals `origin/main`", publication)
-        self.assertIn("recorded GitHub merge commit is an ancestor of local `main`", publication)
+        self.assertIn("integrated commit is an ancestor of that HEAD", procedure)
         self.assertIn("Do not stash, reset, rebase, or remove unrelated files", publication)
         self.assertNotIn("Do not request the review manually", publication)
         self.assertNotIn("validated P0 or P1", publication)
@@ -4238,6 +4283,10 @@ permissions:
             "make one more query with the strongest known identifier or path",
             "Preserve ambiguous exact candidates",
             "A modified working tree alone does not require a manual update.",
+            "At local handoff and after integration, return to the [primary checkout]",
+            "use the existing RepoWise startup bootstrap in the primary checkout",
+            "compare its last sync commit with `git -C \"$primary\" rev-parse HEAD`",
+            "A current linked index cannot prove primary freshness.",
             "check for an update already running in the same checkout",
             "report the limitation without starting another update",
         ):

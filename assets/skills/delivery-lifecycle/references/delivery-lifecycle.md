@@ -1,4 +1,5 @@
 <!-- cpk-rule-owner: delivery-lifecycle -->
+<!-- cpk-rule-guard: At every local-only handoff, locate all unpublished task work. -->
 <!-- cpk-rule-guard: Carry prior authorization forward within the active mode and accepted scope. -->
 <!-- cpk-rule-guard: The implementation owner completes validation before review. -->
 <!-- cpk-rule-guard: Reserve full test suites for publication CI/CD. -->
@@ -64,6 +65,8 @@ After the freeze, record delivery progress and results only in Git, GitHub, the 
 
 A substantive correction reopens the candidate. Finalize its applicable documentation, validation, review, and closure before the next freeze.
 
+At every local-only handoff, locate all unpublished task work. Give each worktree’s home-relative or repository-relative path, branch, local commit if any and any uncommitted changes. Complete the [primary index check](../../repository-knowledge/SKILL.md#primary-index) for Git worktrees.
+
 End the final response with one `Review:` status and one `Docs:` status from the applicable skills.
 
 ## Working files and cleanup
@@ -76,7 +79,7 @@ Delete task-owned temporary files immediately after their last required use. Rem
 
 Keep generated build output in its owner's designated output directory. Retain only output for active work or explicitly approved releases. Remove superseded candidates and obsolete output. Temporary validation output must disappear when validation finishes.
 
-Establish ownership and remaining purpose before deletion. Preserve active work, unrelated user files and configuration, and unknown ownership. Ignored or untracked status alone is not permission to delete. Do not use blanket `git clean`. Routine task-file cleanup needs no additional permission. Removing branches or worktrees and changing published releases keep their separate authority gates.
+Establish ownership and remaining purpose before deletion. Preserve active work, unrelated user files and configuration, and unknown ownership. Ignored or untracked status alone is not permission to delete. Do not use blanket `git clean`. Routine task-file cleanup needs no additional permission. Follow [merged worktree cleanup](git-isolation.md#merged-worktree-cleanup) after integration. Changing published releases keeps its separate authority gate.
 
 ## Corrections after failed checks
 

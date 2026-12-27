@@ -33,6 +33,7 @@ No residual risk is accepted.
 
 ## Completed
 
+- ✅ **CPK-075 — Keep the primary checkout on main and verify it at publication.**
 - ✅ **CPK-074 — Restore RepoWise edit detection and avoid duplicate refreshes.**
 - ✅ **CPK-073 — Prevent accidental disclosure of personal information in public repositories.**
 - ✅ **CPK-072 — Reuse passing checks and reserve full test suites for publication CI.**
