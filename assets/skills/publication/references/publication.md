@@ -6,7 +6,7 @@
 <!-- cpk-rule-guard: Apply Plan History handoff before publication classifies worktree state. -->
 <!-- cpk-rule-guard: Local native review and GitHub pull-request review are separate cumulative gates. -->
 <!-- cpk-rule-guard: Publication completes only after local `main` equals `origin/main` and contains the merged result. -->
-<!-- cpk-rule-guard: Publication does not authorize tag creation, a GitHub release, or branch and worktree removal. -->
+<!-- cpk-rule-guard: Publication does not authorize tag creation, a GitHub release, or branch deletion. -->
 <!-- cpk-rule-guard: Before Codex Practical Kit publication, use the Windows PowerShell launchers on Windows and the shell launchers elsewhere. Require `Result: ready`. -->
 
 # Publication
@@ -33,6 +33,8 @@ Before Codex Practical Kit publication, use the Windows PowerShell launchers on 
 On Windows, run `pwsh -File .\install.ps1` and `pwsh -File .\doctor.ps1`. On macOS or Linux, run `./install.sh` and `./doctor.sh`. Run the commands from the reviewed candidate.
 
 Apply Plan History handoff before publication classifies worktree state.
+
+For both direct and PR publication, verify the [primary checkout](../../delivery-lifecycle/references/git-isolation.md#primary-checkout) before push and again immediately before merge. Require a clean index and no tracked edits there. Stop on divergence. If local `main` is ahead, proceed only for an authorized direct push of that exact head with the fetched remote tip as its ancestor.
 
 After that handoff, preserve unrelated untracked files. Their presence alone does not stop publication. Stop for an untracked path only when Git reports that the operation would overwrite it. Before updating local `main`, stop if staged or unstaged tracked changes remain.
 
@@ -86,20 +88,20 @@ Before merge, require successful checks for the latest head. Require no requeste
 
 Respond to every conversation. Push a required fix before you resolve its conversation. Resolve all conversations before merge.
 
-Squash-merge after all gates pass. Record the GitHub merge commit, then fetch `origin`. Apply Plan History handoff from the publishing worktree before inspecting local `main`.
+In PR mode, squash-merge after all gates pass. Record the GitHub merge commit.
 
-Find the worktree that contains local `main`. Require no staged or unstaged tracked changes there. Fast-forward with `git merge --ff-only origin/main`.
+After either integration path, record the integrated commit and fetch `origin`. Apply Plan History handoff from the publishing worktree before inspecting local `main`.
 
-If no worktree contains local `main`, use the clean publishing worktree. Switch it to `main`, then fast-forward with `git merge --ff-only origin/main`.
+Recheck the primary checkout and its tracked state. Fast-forward only there with `git -C "$primary" merge --ff-only --no-overwrite-ignore origin/main`.
 
 Stop on tracked changes, local-main divergence, a checkout conflict, an actual untracked-path overwrite conflict, or a failed fast-forward. Do not stash, reset, rebase, or remove unrelated files.
 
-Publication completes only after local `main` equals `origin/main` and contains the merged result. Prove that the recorded GitHub merge commit is an ancestor of local `main`. Prove that the published result is present. Then monitor required post-merge CI for that head.
+Publication completes only after local `main` equals `origin/main` and contains the merged result. Verify the primary is still on `main`, `git -C "$primary" rev-parse HEAD` equals the fetched `origin/main` and its tracked files are clean. Prove the integrated commit is an ancestor of that HEAD and the published result is present there. Complete the [primary index check](../../repository-knowledge/SKILL.md#primary-index) and monitor required post-merge CI for that head.
 
-Publication ends after verified integration.
+For both modes, finish with [merged worktree cleanup](../../delivery-lifecycle/references/git-isolation.md#merged-worktree-cleanup). Report cleanup separately from the integration result.
 
 Commit and push do not authorize a pull request or release.
 
-Publication does not authorize tag creation, a GitHub release, or branch and worktree removal.
+Publication does not authorize tag creation, a GitHub release, or branch deletion.
 
 Routine task-file cleanup follows Delivery Lifecycle.

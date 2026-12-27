@@ -16,7 +16,7 @@ First read README.md, docs/REMOVE-CBM.md, docs/REVIEW.md, assets/skills/design-p
 
 If a broken CBM integration is still configured, remove only CBM-owned references before installing this kit. Apply the supported-model rules. Do not run CBM's own uninstall routine if it cannot start. Verify that `codex mcp list` no longer contains CBM.
 
-Select the command family for the current platform. On Windows, use `pwsh -File` with `run-tests.ps1`, `install.ps1`, and `doctor.ps1`. On macOS or Linux, use `run-tests.sh`, `install.sh`, and `doctor.sh`.
+On Windows, use `pwsh -File` with `install.ps1` and `doctor.ps1`. On macOS or Linux, use `install.sh` and `doctor.sh`.
 
 Review the changes in `~/.codex/AGENTS.md`, `~/.codex/PLANS.md`, and `~/.codex/config.toml`. Confirm that AGENTS names the focused lifecycle skills. Confirm that the toolkit installs `session_start.py`. Confirm that it does not install `stop_gate.py`, `stop_docs.py`, or `session_end.py`. Confirm that `config.toml` contains the managed hooks. These hooks are `SessionStart`, `UserPromptSubmit`, and the passive `Stop` hook. Confirm that Doctor reports the source version.
 

@@ -31,7 +31,6 @@ Install Node.js and a Codex CLI that supports `codex plugin` before running the 
 On macOS or Linux, run:
 
 ```bash
-./run-tests.sh
 ./install.sh
 ./doctor.sh
 ```
@@ -39,7 +38,6 @@ On macOS or Linux, run:
 On Windows, install PowerShell 7 and Python 3.11 or later. Then run:
 
 ```powershell
-pwsh -File .\run-tests.ps1
 pwsh -File .\install.ps1
 pwsh -File .\doctor.ps1
 ```
@@ -194,18 +192,20 @@ In a Git repository, the first MCP start creates the index and installs RepoWise
 
 In a linked worktree, RepoWise keeps a separate index and uses Git's shared hook path. No extra setup is necessary.
 
-On macOS or Linux, run eager setup when you need the index before the next Codex session:
+Run eager setup when you need the index before the next Codex session. Replace `../project` with the relative path to your checkout.
+
+On macOS or Linux:
 
 ```bash
-./setup-repo.sh /path/to/repository
-./doctor.sh --repo /path/to/repository
+./setup-repo.sh ../project
+./doctor.sh --repo ../project
 ```
 
 On Windows, run:
 
 ```powershell
-pwsh -File .\setup-repo.ps1 C:\path\to\repository
-pwsh -File .\doctor.ps1 --repo C:\path\to\repository
+pwsh -File .\setup-repo.ps1 ..\project
+pwsh -File .\doctor.ps1 --repo ..\project
 ```
 
 See [RepoWise notes](docs/REPOWISE.md) for setup, refresh, opt-out, and trust-boundary details.
@@ -223,13 +223,13 @@ Run `remove-repo` for each repository before core uninstall. Use a normal checko
 On macOS or Linux:
 
 ```bash
-python3 kit.py remove-repo /path/to/repository --delete-index
+python3 kit.py remove-repo ../project --delete-index
 ```
 
 On Windows:
 
 ```powershell
-python kit.py remove-repo C:\path\to\repository --delete-index
+python kit.py remove-repo ..\project --delete-index
 ```
 
 Omit `--delete-index` to keep that repository's `.repowise` index. Removal also clears the owned roadmap view and its Git exclusion. See [RepoWise removal](docs/REPOWISE.md#day-to-day-commands).
@@ -323,28 +323,22 @@ Remove the toolkit source checkout or downloaded archive only when you no longer
 
 ## Contributing
 
-Changes use draft pull requests and Codex review before readiness. The required `toolkit-tests` check runs when a PR becomes ready and after pushes to `main`. It runs the toolkit tests and verifies distribution checksums.
+Changes use draft pull requests and Codex review before readiness. The required `toolkit-tests` check runs when a PR becomes ready and after pushes to `main`. It runs the full test suite and verifies distribution checksums.
 
 Protected `main` requires a pull request, passing CI, and resolved conversations. Codex review is a separate publication gate; no additional human approval is required. Follow the [publication procedure](assets/skills/publication/references/publication.md).
 
 ## Verification
 
-On macOS or Linux, run:
+Follow the [delivery lifecycle](assets/skills/delivery-lifecycle/references/delivery-lifecycle.md) to select local checks. For example, to check rule ownership on macOS or Linux, run:
 
 ```bash
-./run-tests.sh
-sh -n apply-updates.sh check-updates.sh doctor.sh install.sh run-tests.sh setup-repo.sh uninstall.sh
-git diff --check
-sha256sum --check MANIFEST.sha256
+python3 -B -m unittest discover -s tests -p test_kit.py -k test_rule_owners_are_unique
 ```
 
 On Windows, run:
 
 ```powershell
-pwsh -File .\run-tests.ps1
-git diff --check
+python -X utf8 -B -m unittest discover -s tests -p test_kit.py -k test_rule_owners_are_unique
 ```
 
-The test launchers validate syntax in memory and suppress Python bytecode output. They leave no build cache in the source tree.
-
-`MANIFEST.sha256` covers distributed files. Regenerate it after code and documentation are final.
+Use `git diff --check` to check patch formatting. For a changed shell script, use `sh -n` with its path. Update the entries for changed distribution files in `MANIFEST.sha256` after code and documentation are final. On Linux, check a changed entry with `sha256sum` and compare it with the recorded digest.

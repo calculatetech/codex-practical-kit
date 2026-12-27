@@ -1,6 +1,9 @@
 <!-- cpk-rule-owner: delivery-lifecycle -->
+<!-- cpk-rule-guard: At every local-only handoff, locate all unpublished task work. -->
 <!-- cpk-rule-guard: Carry prior authorization forward within the active mode and accepted scope. -->
 <!-- cpk-rule-guard: The implementation owner completes validation before review. -->
+<!-- cpk-rule-guard: Reserve full test suites for publication CI/CD. -->
+<!-- cpk-rule-guard: Keep incidental personal information out of public repositories. -->
 <!-- cpk-rule-guard: Finalize substantive documentation before review. -->
 <!-- cpk-rule-guard: Keep detailed results in one ignored `.agent/test-results/` file per active task. -->
 <!-- cpk-rule-guard: Delete task-owned temporary files immediately after their last required use. -->
@@ -18,15 +21,25 @@ Complete authorized preparation before requesting approval for an action that st
 
 Do not perform unrelated refactors, dependency updates, formatting, or fixes.
 
+Keep incidental personal information out of public repositories. Apply the same precaution when visibility is unknown. Preserve personal information the project intentionally includes, such as author credits.
+
+In source code and documentation, use repository-relative paths or paths relative to the file that resolves them. For home directories, use `~/subfolder` where supported or resolve the home directory at runtime. Omit local usernames, hostnames and private directory names even from relative paths. Apply this to examples, links, plans, fixtures and copied output.
+
+Before staging, separate local tool output from project changes. Leave RepoWise indexes, machine-specific settings and raw records containing private details out of commits. Stage only the intended files or hunks. Before committing, inspect `git diff --cached` including filenames for accidental disclosures. Sanitize your additions and recheck the affected hunks. Preserve unrelated user changes.
+
 Task scope includes the current repository and each repository that the user explicitly names. A tooling failure outside task scope permits read-only diagnosis, not repository writes without explicit user authority. Report a portable diagnostic and stop when the in-scope task cannot continue.
 
 Invoke Design Preflight before implementation or an accepted correction when its trigger matches, even outside Plan Mode.
 
-The implementation owner completes validation before review. Run the checks appropriate to the change and every required repository check. Add one meaningful runnable check for non-trivial logic. Do not add tests that merely mirror a reversible, low-impact edit.
+The implementation owner completes validation before review. Select the smallest set of checks that covers new or changed behavior and affected callers. Add one meaningful runnable check for non-trivial logic. Do not add tests that merely mirror a reversible, low-impact edit.
 
-After checks pass, repeat or broaden them only for changed code, failures, or a concrete unresolved concern. Perform that validation outside review. Reading this lifecycle during review does not assign implementation work to the reviewer.
+Reuse each passing result until a change can affect it. Check what changed since that pass, including shared code, dependencies, configuration, fixtures, test logic and expected results. A handoff, checkpoint, review, unrelated edit or another test's failure does not invalidate a pass.
 
-Keep detailed results in one ignored `.agent/test-results/` file per active task. Never stage that file. Keep only evidence still needed for reconciliation, validation, review, or authorized delivery. Replace obsolete results instead of appending an unlimited log.
+Run only selected checks without a valid pass. A skipped or failed check is not a pass. After a fix, recheck the failure and any other checks the fix affects. If every selected check has a valid pass, run nothing. Perform that validation outside review. Reading this lifecycle during review does not assign implementation work to the reviewer.
+
+Reserve full test suites for publication CI/CD. Use a test name, filter or focused reproduction locally. If no focused check is possible, report the coverage gap and leave the suite to CI.
+
+Keep detailed results in one ignored `.agent/test-results/` file per active task. Record the command, result and relevant inputs for each check so the next worker can reuse it. Never stage that file. Keep only evidence still needed for reconciliation, validation, review, or authorized delivery. Replace obsolete results instead of appending an unlimited log.
 
 Do not record task, checkpoint, validation, review, or delivery progress in tracked files. The roadmap is the only tracked lifecycle-state record. Untracked or ignored working files can record progress.
 
@@ -52,6 +65,8 @@ After the freeze, record delivery progress and results only in Git, GitHub, the 
 
 A substantive correction reopens the candidate. Finalize its applicable documentation, validation, review, and closure before the next freeze.
 
+At every local-only handoff, locate all unpublished task work. Give each worktree’s home-relative or repository-relative path, branch, local commit if any and any uncommitted changes. Complete the [primary index check](../../repository-knowledge/SKILL.md#primary-index) for Git worktrees.
+
 End the final response with one `Review:` status and one `Docs:` status from the applicable skills.
 
 ## Working files and cleanup
@@ -64,7 +79,7 @@ Delete task-owned temporary files immediately after their last required use. Rem
 
 Keep generated build output in its owner's designated output directory. Retain only output for active work or explicitly approved releases. Remove superseded candidates and obsolete output. Temporary validation output must disappear when validation finishes.
 
-Establish ownership and remaining purpose before deletion. Preserve active work, unrelated user files and configuration, and unknown ownership. Ignored or untracked status alone is not permission to delete. Do not use blanket `git clean`. Routine task-file cleanup needs no additional permission. Removing branches or worktrees and changing published releases keep their separate authority gates.
+Establish ownership and remaining purpose before deletion. Preserve active work, unrelated user files and configuration, and unknown ownership. Ignored or untracked status alone is not permission to delete. Do not use blanket `git clean`. Routine task-file cleanup needs no additional permission. Follow [merged worktree cleanup](git-isolation.md#merged-worktree-cleanup) after integration. Changing published releases keeps its separate authority gate.
 
 ## Corrections after failed checks
 

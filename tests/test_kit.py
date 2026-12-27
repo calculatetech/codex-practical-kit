@@ -71,8 +71,8 @@ class MarkerTests(unittest.TestCase):
         self.assertEqual(kit.remove_marker_block(installed, "# start", "# end"), original)
 
     def test_managed_block_replacement_preserves_backslashes(self):
-        runtime = Path(r"C:\Users\Example User\repowise_bootstrap.py")
-        repowise = r"C:\Users\Example User\repowise.exe"
+        runtime = Path(r"Tool Folder\repowise_bootstrap.py")
+        repowise = r"Tool Folder\repowise.exe"
         updated = kit.marker_block(
             "# start\nold\n# end\n",
             "# start",
@@ -110,7 +110,7 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(result.stdout, "✓")
 
     def test_windows_codex_command_resolves_npm_cmd_shim(self):
-        shim = r"C:\Users\Example\AppData\Roaming\npm\codex.CMD"
+        shim = r"AppData\Roaming\npm\codex.CMD"
         with mock.patch.object(kit, "is_windows", return_value=True), mock.patch.object(
             kit.shutil, "which", return_value=shim
         ) as which:
@@ -1473,8 +1473,20 @@ class RepoWiseRuntimeTests(unittest.TestCase):
         self.assertEqual(external_posix[:3], ["python3", "-I", "-c"])
         self.assertEqual(long_env_posix[:3], ["python3", "-I", "-c"])
         self.assertEqual(shell_posix, [str(shell_wrapper), "watch"])
+        original = mock.Mock(return_value={"edited.py"})
+        watch = Namespace(_event_paths=original, watch_command=mock.Mock())
+        with mock.patch.dict(sys.modules, {"repowise.cli.commands": Namespace(watch_cmd=watch)}):
+            exec(posix[2], {})
+        cache = {}
         for event in ("opened", "closed", "closed_no_write"):
-            self.assertIn(event, posix[2])
+            self.assertEqual(watch._event_paths(Namespace(event_type=event), launcher.parent, cache), set())
+        original.assert_not_called()
+        edit = Namespace(event_type="modified")
+        self.assertEqual(watch._event_paths(edit, launcher.parent, cache), {"edited.py"})
+        original.assert_called_once_with(edit, launcher.parent, cache)
+        self.assertIs(original.call_args.args[2], cache)
+        watch._event_paths(edit, launcher.parent)
+        original.assert_called_with(edit, launcher.parent)
         self.assertEqual(windows, [windows_launcher, "watch"])
         self.assertEqual(external_windows, [r"C:\Tools\repowise.exe", "watch"])
 
@@ -3555,7 +3567,8 @@ class IntegrationTests(unittest.TestCase):
             self.assertIn(field, result)
         self.assertIn("accepted Scenario Proof mapping", packet)
         self.assertIn("aggregate suite result is supporting evidence only", discrimination)
-        self.assertIn("Before review, run the named check", discrimination)
+        self.assertIn("keep a valid result for the named check", discrimination)
+        self.assertIn("decide whether to reuse or run it", discrimination)
         self.assertNotIn("aggregate suite result is supporting evidence only", packet)
         self.assertNotIn("aggregate suite result is supporting evidence only", lenses)
 
@@ -3799,6 +3812,37 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn('"changed_production_entry_point"', finding)
         self.assertIn('"task_visible_wrong_result"', finding)
 
+    def test_portable_paths(self):
+        delivery = (ROOT / "assets/skills/delivery-lifecycle/references/delivery-lifecycle.md").read_text()
+        self.assertIn("Keep incidental personal information out of public repositories", delivery)
+        self.assertIn("Preserve personal information the project intentionally includes", delivery)
+        self.assertIn("source code and documentation", delivery)
+        self.assertIn("even from relative paths", delivery)
+        self.assertIn("Leave RepoWise indexes, machine-specific settings", delivery)
+        self.assertIn("inspect `git diff --cached`", delivery)
+
+    def test_local_validation_scope(self):
+        lifecycle = (ROOT / "assets/skills/delivery-lifecycle/references/delivery-lifecycle.md").read_text()
+        self.assertIn("new or changed behavior and affected callers", lifecycle)
+        self.assertIn("Reuse each passing result until a change can affect it", lifecycle)
+        self.assertIn("Run only selected checks without a valid pass", lifecycle)
+        self.assertIn("Reserve full test suites for publication CI/CD", lifecycle)
+        self.assertNotIn("every required repository check", lifecycle)
+        self.assertNotIn("repeat or broaden", lifecycle)
+
+        readme = (ROOT / "README.md").read_text()
+        install = readme.split("## Install\n", 1)[1].split("\n## ", 1)[0]
+        prompt = (ROOT / "CODEX-INSTALL-PROMPT.md").read_text()
+        for instructions in (install, prompt):
+            for platform in ("sh", "ps1"):
+                self.assertIn(f"install.{platform}", instructions)
+                self.assertIn(f"doctor.{platform}", instructions)
+            self.assertNotIn("run-tests.", instructions)
+        verification = readme.split("## Verification\n", 1)[1]
+        self.assertNotIn("run-tests.", verification)
+        for python in ("python3", "python -X utf8"):
+            self.assertIn(f"{python} -B -m unittest discover -s tests -p test_kit.py -k test_rule_owners_are_unique", verification)
+
     def test_review_checkpoints_limit_repeat_review(self):
         root = ROOT / "assets" / "skills" / "adversarial-review"
         review = (root / "SKILL.md").read_text()
@@ -3833,10 +3877,8 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("cannot assume implementation authority to run checks", execution)
         self.assertIn("include the first paragraph of this section", execution)
         self.assertIn("The implementation owner completes validation before review", lifecycle)
-        self.assertIn("every required repository check", lifecycle)
         self.assertIn("one meaningful runnable check for non-trivial logic", lifecycle)
         self.assertIn("merely mirror a reversible, low-impact edit", lifecycle)
-        self.assertIn("only for changed code, failures, or a concrete unresolved concern", lifecycle)
         self.assertIn("Perform that validation outside review", lifecycle)
         self.assertIn("does not assign implementation work to the reviewer", lifecycle)
         self.assertIn("Stable subtask identifier", packet)
@@ -3971,7 +4013,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("`pwsh -File .\\doctor.ps1`", publication)
         self.assertIn("from the reviewed candidate", publication)
         self.assertIn("`Result: ready`", publication)
-        self.assertEqual(kit.KIT_VERSION, "0.26.2")
+        self.assertEqual(kit.KIT_VERSION, "0.27.0")
         self.assertNotIn("Version `0.22.0`", (ROOT / "README.md").read_text())
         self.assertNotIn("version 0.22.0", (ROOT / "CODEX-INSTALL-PROMPT.md").read_text())
 
@@ -3997,6 +4039,43 @@ permissions:
         self.assertIn("      - run: sha256sum --check MANIFEST.sha256\n", workflow)
         self.assertNotIn("continue-on-error:", workflow)
         self.assertNotIn("if:", workflow)
+
+    def test_git_isolation_and_local_handoff(self):
+        root = ROOT / "assets/skills/delivery-lifecycle/references"
+        isolation = (root / "git-isolation.md").read_text()
+        self.assertIn("first worktree record of `git worktree list --porcelain -z`", isolation)
+        self.assertIn('git -C "$primary" symbolic-ref --quiet HEAD` returns `refs/heads/main`', isolation)
+        self.assertIn("Stop without moving work or switching branches", isolation)
+        self.assertIn("Develop features only in temporary linked worktrees", isolation)
+        self.assertIn("before the first task edit, including bounded documentation", isolation)
+        self.assertNotIn("On `main`, allow only bounded", isolation)
+        self.assertNotIn("If tracked changes on `main` belong only to the task, create its branch", isolation)
+        handoff = (root / "delivery-lifecycle.md").read_text()
+        self.assertIn("At every local-only handoff", handoff)
+        self.assertIn("path, branch, local commit if any and any uncommitted changes", handoff)
+        self.assertIn("SKILL.md#primary-index", handoff)
+
+    def test_merged_worktree_cleanup(self):
+        root = ROOT / "assets/skills"
+        isolation = (root / "delivery-lifecycle/references/git-isolation.md").read_text()
+        cleanup = isolation.split("## Merged worktree cleanup", 1)[1]
+        remove = cleanup.index('git -C "$primary" worktree remove -- "$task"')
+        for guard in (
+            "successful required CI",
+            "task head is an ancestor",
+            "merged PR links the frozen task head",
+            "registered linked path, branch and HEAD",
+            "locked or active worktree",
+            "untracked and ignored contents",
+            "Stop cleanup if any file",
+        ):
+            self.assertLess(cleanup.index(guard), remove)
+        self.assertIn("without force", cleanup)
+        self.assertIn("directory and its Git worktree registration are gone", cleanup)
+        self.assertIn("report the retained path and reason", cleanup)
+        publication = (root / "publication/references/publication.md").read_text()
+        self.assertLess(publication.index("monitor required post-merge CI"), publication.index("#merged-worktree-cleanup"))
+        self.assertNotIn("Cleanup always needs separate authorization", isolation)
 
     def test_pr_publication_reviews_draft_before_ci(self):
         root = ROOT / "assets" / "skills"
@@ -4033,11 +4112,19 @@ permissions:
         self.assertIn("Apply Plan History handoff from the publishing worktree", publication)
         self.assertLess(
             procedure.rindex("Apply Plan History handoff from the publishing worktree"),
-            procedure.rindex("Find the worktree that contains local `main`"),
+            procedure.rindex("Recheck the primary checkout"),
         )
-        self.assertIn("git merge --ff-only origin/main", publication)
+        self.assertNotIn("Find the worktree that contains local `main`", procedure)
+        self.assertNotIn("Switch it to `main`", procedure)
+        self.assertLess(procedure.index("before push and again immediately before merge"), procedure.index("Push the task branch"))
+        update = procedure.index('git -C "$primary" merge --ff-only --no-overwrite-ignore origin/main')
+        self.assertLess(procedure.index("After either integration path"), update)
+        self.assertLess(update, procedure.index('git -C "$primary" rev-parse HEAD'))
+        self.assertIn("primary is still on `main`", procedure)
+        self.assertIn("authorized direct push of that exact head", procedure)
+        self.assertIn("SKILL.md#primary-index", procedure)
         self.assertIn("local `main` equals `origin/main`", publication)
-        self.assertIn("recorded GitHub merge commit is an ancestor of local `main`", publication)
+        self.assertIn("integrated commit is an ancestor of that HEAD", procedure)
         self.assertIn("Do not stash, reset, rebase, or remove unrelated files", publication)
         self.assertNotIn("Do not request the review manually", publication)
         self.assertNotIn("validated P0 or P1", publication)
@@ -4060,12 +4147,12 @@ permissions:
         readme = (ROOT / "README.md").read_text()
         self.assertIn(
             "On macOS or Linux:\n\n```bash\n"
-            "python3 kit.py remove-repo /path/to/repository --delete-index\n```",
+            "python3 kit.py remove-repo ../project --delete-index\n```",
             readme,
         )
         self.assertIn(
             "On Windows:\n\n```powershell\n"
-            "python kit.py remove-repo C:\\path\\to\\repository --delete-index\n```",
+            "python kit.py remove-repo ..\\project --delete-index\n```",
             readme,
         )
 
@@ -4195,6 +4282,13 @@ permissions:
             "Automatic compaction does not end this route.",
             "make one more query with the strongest known identifier or path",
             "Preserve ambiguous exact candidates",
+            "A modified working tree alone does not require a manual update.",
+            "At local handoff and after integration, return to the [primary checkout]",
+            "use the existing RepoWise startup bootstrap in the primary checkout",
+            "compare its last sync commit with `git -C \"$primary\" rev-parse HEAD`",
+            "A current linked index cannot prove primary freshness.",
+            "check for an update already running in the same checkout",
+            "report the limitation without starting another update",
         ):
             self.assertIn(rule, owner)
             self.assertNotIn(rule, agents)

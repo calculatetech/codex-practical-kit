@@ -142,7 +142,7 @@ For an authorized direct repair:
 1. Reapply Delivery Lifecycle before an accepted correction.
 2. Fix the smallest shared cause in the existing owner.
 3. Add or correct the one direct regression check.
-4. Run the applicable checks.
+4. Validate the repair under [Delivery lifecycle](../delivery-lifecycle/references/delivery-lifecycle.md).
 5. Finalize documentation again.
 6. Record the reviewed tree and finding disposition.
 7. Return to read-only mode. Before the candidate's first native review, retain its planned review mode. After native discovery, use a native delta review.
