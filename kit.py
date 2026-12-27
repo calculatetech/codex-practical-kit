@@ -24,8 +24,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from assets.runtime.repowise_bootstrap import refresh
+
 KIT_ID = "codex-practical-kit"
-KIT_VERSION = "0.27.0"
+KIT_VERSION = "0.27.1"
 ROOT = Path(__file__).resolve().parent
 AGENTS_START = "<!-- codex-practical-kit:start -->"
 AGENTS_END = "<!-- codex-practical-kit:end -->"
@@ -1191,7 +1193,9 @@ def repowise_command(
         _, repowise = ensure_repowise_runtime(paths)
     env = os.environ.copy()
     env["REPOWISE_SKIP_EDITOR_SETUP"] = "1"
-    return run([repowise, *args], cwd=root, env=env, timeout=timeout)
+    result = run([repowise, *args], cwd=root, env=env, timeout=timeout, check=args[0] != "update")
+    result.check_returncode()
+    return result
 
 
 def setup_repo(args: argparse.Namespace, paths: InstallPaths) -> None:
@@ -1225,16 +1229,7 @@ def setup_repo(args: argparse.Namespace, paths: InstallPaths) -> None:
         run(["git", "rev-parse", "--verify", "HEAD"], cwd=root, check=False).returncode
         == 0
     ):
-        repowise_command(
-            root,
-            "update",
-            "--index-only",
-            "--no-agents",
-            "--no-workspace",
-            str(root),
-            paths=paths,
-            repowise=repowise,
-        )
+        refresh(root, lambda *flags: repowise_command(root, *flags, paths=paths, repowise=repowise))
 
     config_after = marker_block(
         config_before,
@@ -1335,7 +1330,7 @@ def update_repowise(args: argparse.Namespace, paths: InstallPaths) -> None:
     root = resolve_git_root(Path(args.repo).expanduser().resolve())
     if not (root / ".repowise").exists():
         raise KitError(f"RepoWise is not initialized in {root}")
-    repowise_command(root, "update", "--no-agents", paths=paths)
+    refresh(root, lambda *flags: repowise_command(root, *flags, paths=paths), index_only=False)
 
 
 # ---------- diagnostics ----------
@@ -1596,7 +1591,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "doctor":
             return doctor(args, paths)
         parser.error("unknown command")
-    except (KitError, OSError) as exc:
+    except subprocess.CalledProcessError as exc:
+        print(f"ERROR: {exc.stderr or exc.stdout or exc}", file=sys.stderr)
+        return 2
+    except (RuntimeError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 

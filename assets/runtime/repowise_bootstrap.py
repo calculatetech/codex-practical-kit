@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 INIT_ARGS = [
@@ -42,8 +43,15 @@ def git_root(cwd: Path) -> Path | None:
     return Path(result.stdout.strip()).resolve() if result.returncode == 0 else None
 
 
-def run_setup(command: list[str], cwd: Path) -> None:
-    subprocess.run(command, cwd=cwd, env=repowise_env(), stdout=sys.stderr, check=True)
+def run_setup(command: list[str], cwd: Path) -> subprocess.CompletedProcess:
+    if command[1] == "update":
+        result = subprocess.run(command, cwd=cwd, env=repowise_env(), capture_output=True,
+                                text=True, encoding="utf-8", errors="replace")
+        if result.stderr:
+            print(result.stderr, file=sys.stderr, end="")
+        result.check_returncode()
+        return result
+    return subprocess.run(command, cwd=cwd, env=repowise_env(), stdout=sys.stderr, check=True)
 
 
 def repowise_env() -> dict[str, str]:
@@ -65,24 +73,98 @@ def has_head(root: Path) -> bool:
     )
 
 
-def has_sync_commit(root: Path) -> bool:
+def index_state(root: Path) -> dict:
     state_path = root / ".repowise" / "state.json"
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return False
+        return {}
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid RepoWise state at {state_path}: {exc}") from exc
     if not isinstance(state, dict):
         raise RuntimeError(f"Invalid RepoWise state at {state_path}: expected an object")
     commit = state.get("last_sync_commit")
-    if commit is None:
-        return False
-    if not isinstance(commit, str):
+    if commit is not None and not isinstance(commit, str):
         raise RuntimeError(
             f"Invalid RepoWise state at {state_path}: last_sync_commit must be a string"
         )
-    return bool(commit.strip())
+    return state
+
+
+def update_outcome(output: str | bytes | None) -> str | None:
+    try:
+        event = json.loads((output or "").splitlines()[-1])
+    except (IndexError, ValueError):
+        return None
+    if isinstance(event, dict) and event.get("event") == "done":
+        return event.get("outcome")
+    return None
+
+
+def deferred_lock(root: Path, diagnostic: str) -> Path:
+    # RepoWise checks liveness and workspace membership before naming the writer.
+    message = " ".join(diagnostic.split())
+    if "A `repowise init` is running" in message:
+        return root / ".repowise/.init.lock"
+    if "Another `repowise update` is already running" in message:
+        return root / ".repowise/.update.lock"
+    if "A workspace update is already running" in message:
+        for directory in (root, *root.parents):
+            if (directory / ".repowise-workspace.yaml").is_file():
+                return directory / ".repowise-workspace/.update.lock"
+    raise RuntimeError("Could not identify the active RepoWise writer.")
+
+
+def refresh(root: Path, execute: Callable[..., subprocess.CompletedProcess], *, index_only: bool = True) -> None:
+    """Recover a held deletion once, using RepoWise's own full traversal."""
+    flags = ["--index-only"] if index_only or "prune_refused_at" in index_state(root) else []
+    deferred = False
+    try:
+        result = execute("update", *flags, "--no-agents", "--no-workspace", "--progress", "json", str(root))
+    except subprocess.CalledProcessError as exc:
+        # A previous hold alone cannot distinguish this refusal from a failed command.
+        state = index_state(root)
+        steps = (state.get("pending_repair") or {}).get("steps", [])
+        if (
+            update_outcome(exc.stdout) != "prune_refused"
+            or "prune_refused_at" not in state
+            or steps != ["Deleted-file prune (refused)"]
+        ):
+            raise
+        if state.get("docs_mode") != "deterministic":
+            raise RuntimeError("RepoWise rebuild would replace an existing wiki. Preserving it.")
+        tracked = subprocess.check_output(["git", "status", "--porcelain", "-uno"], cwd=root)
+        entries = subprocess.check_output(["git", "ls-files", "-v", "-z"], cwd=root)
+        if tracked or any(e.startswith(b"S ") or e[:1].islower() for e in entries.split(b"\0")):
+            raise RuntimeError("RepoWise rebuild needs a complete checkout with clean tracked files.")
+        execute(*INIT_ARGS, "--no-seed", "--no-hook", str(root))
+    else:
+        deferred = update_outcome(result.stdout) == "deferred"
+        if deferred:
+            # Working-tree updates can start and finish at the same commit.
+            lock = deferred_lock(root, result.stderr or "")
+            for elapsed in range(121):
+                # Init publishes its marker before trying the local update lock.
+                # A losing init can exit while the original writer is still busy.
+                if not lock.exists():
+                    if lock.name != ".init.lock" or not lock.with_name(".update.lock").exists():
+                        break
+                    lock = lock.with_name(".update.lock")
+                if elapsed == 120:
+                    raise RuntimeError("RepoWise is still indexing. The existing writer was left running.")
+                time.sleep(1)
+
+    state = index_state(root)
+    if "prune_refused_at" in state or state.get("pending_repair"):
+        raise RuntimeError("RepoWise still has pending index repairs.")
+    # Manual updates can refresh an unborn repository's content baseline.
+    if not index_only and "last_sync_commit" in state and state["last_sync_commit"] is None and not has_head(root):
+        if deferred:
+            raise RuntimeError("Cannot verify a deferred refresh before the first Git commit.")
+        return
+    head = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD"], cwd=root, text=True).strip()
+    if state.get("last_sync_commit") != head:
+        raise RuntimeError("RepoWise did not sync this checkout to HEAD.")
 
 
 def watch_command(repowise: str, platform: str | None = None) -> list[str]:
@@ -149,22 +231,15 @@ def bootstrap(repowise: str, cwd: Path) -> int:
 
     index_exists = (root / ".repowise").is_dir()
     head_exists = has_head(root)
-    needs_init = not index_exists or (head_exists and not has_sync_commit(root))
+    state = index_state(root) if index_exists and head_exists else {}
+    needs_init = not index_exists or (
+        head_exists and "prune_refused_at" not in state and not (state.get("last_sync_commit") or "").strip()
+    )
     if needs_init:
         run_setup([repowise, *INIT_ARGS, str(root)], root)
     run_setup([repowise, "hook", "install", str(root), "--no-workspace"], root)
     if head_exists and index_exists:
-        run_setup(
-            [
-                repowise,
-                "update",
-                "--index-only",
-                "--no-agents",
-                "--no-workspace",
-                str(root),
-            ],
-            root,
-        )
+        refresh(root, lambda *args: run_setup([repowise, *args], root))
 
     command = [
         *watch_command(repowise),
@@ -201,10 +276,16 @@ def bootstrap(repowise: str, cwd: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 1:
-        print("usage: repowise_bootstrap.py <repowise-command>", file=sys.stderr)
+    if len(args) != 1 and not (len(args) == 3 and args[1] == "--refresh"):
+        print("usage: repowise_bootstrap.py <repowise-command> [--refresh PATH]", file=sys.stderr)
         return 2
     try:
+        if len(args) == 3:
+            root = git_root(Path(args[2]))
+            if root is None or not has_head(root):
+                raise RuntimeError("Refresh requires a Git checkout with a commit.")
+            refresh(root, lambda *flags: run_setup([args[0], *flags], root))
+            return 0
         return bootstrap(args[0], Path.cwd())
     except subprocess.CalledProcessError as exc:
         return exc.returncode

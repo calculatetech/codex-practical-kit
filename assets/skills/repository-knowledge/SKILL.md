@@ -45,7 +45,7 @@ A verified `get_symbol` body is source confirmation; do not read it again. Use i
 
 Let startup and the watcher refresh the index. A modified working tree alone does not require a manual update. Check whether the stale data affects the lookup. For changed files, use live source to verify the current code.
 
-If the lookup requires a fresh graph and the index is stale, check for an update already running in the same checkout. Reuse its result. If none is running, run `repowise update --index-only --no-agents --no-workspace` once. Recheck freshness. If the update stalls or the graph remains stale, report the limitation without starting another update.
+If the lookup requires a fresh graph and the index is stale, check for an update already running in the same checkout. Reuse its result. If none is running or it refused a deletion, run the installed bootstrap once with `python3 <install-root>/runtime/repowise_bootstrap.py repowise --refresh <checkout>`. Use the Python and RepoWise executables from the managed MCP command. This mode verifies the revision and can recover a refused deletion without starting a watcher. If it stalls or the graph remains stale, report the limitation without starting another update.
 
 Record the indexed revision and freshness in a review packet. A stale index cannot prove absence.
 
@@ -57,7 +57,7 @@ Use the primary checkout for the published RepoWise index. Use a linked worktree
 
 At local handoff and after integration, return to the [primary checkout](../delivery-lifecycle/references/git-isolation.md#primary-checkout) for indexing. If the primary index is missing or has never synced, use the existing RepoWise startup bootstrap in the primary checkout. Reuse any startup already in progress.
 
-Run `repowise status` there and compare its last sync commit with `git -C "$primary" rev-parse HEAD`. If stale, follow the refresh procedure above in that directory and verify again. Report any remaining gap. A current linked index cannot prove primary freshness.
+Run `repowise status` there and compare its last sync commit with `git -C "$primary" rev-parse HEAD`. A `prune_refused_at` marker or unresolved `pending_repair` in `.repowise/state.json` also means the index is stale. Follow the refresh procedure above for a stale primary and verify again. Report any remaining gap. A current linked index cannot prove primary freshness.
 
 ## Write authority
 

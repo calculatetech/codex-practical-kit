@@ -2039,6 +2039,176 @@ class RepoWiseRuntimeTests(unittest.TestCase):
                         check=False,
                     )
 
+    def test_refresh_recovery(self):
+        real_run, real_popen = subprocess.run, subprocess.Popen
+        for entry in ("startup", "setup-repo", "repowise-update", "refresh"):
+            cases = ["current", "pending", "recover", "prior", "restored", "null-hold",
+                     "stale", "held", "error", "prior-error", "prose", "dirty", "sparse",
+                     "hidden", "persist", "no-proof", "graph-error", "deferred", "same-head", "late-hold", "timeout"]
+            if entry == "repowise-update":
+                cases.extend(["unborn", "unborn-deferred"])
+            if entry in ("startup", "setup-repo"):
+                cases.extend(["fresh", "unborn", "unsynced", "linked"])
+            for case in cases:
+                with self.subTest(entry=entry, case=case), tempfile.TemporaryDirectory() as tmp:
+                    base = Path(tmp).resolve()
+                    root = base / "primary"
+                    root.mkdir()
+                    repo = GitFixture(root)
+                    head = None
+                    if case not in ("unborn", "unborn-deferred"):
+                        repo.commit("file", "tracked")
+                        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+                    linked = base / "linked"
+                    if case == "linked" or entry == "refresh":
+                        real_run(["git", "worktree", "add", "-qb", "task", str(linked)], cwd=root, check=True)
+                    if case == "linked":
+                        root = linked
+                    if case == "dirty":
+                        (root / "file").unlink()
+                    if case == "sparse":
+                        real_run(["git", "update-index", "--skip-worktree", "file"], cwd=root, check=True)
+                    if case == "hidden":
+                        real_run(["git", "update-index", "--assume-unchanged", "file"], cwd=root, check=True)
+                        (root / "file").unlink()
+                    state = root / ".repowise/state.json"
+                    old = {"last_sync_commit": "old", "docs_mode": "llm" if case == "prose" else "deterministic"}
+                    if case in ("recover", "pending", "prior", "prior-error"):
+                        old["pending_repair"] = {"steps": ["Deleted-file prune (refused)"]}
+                    if case in ("unsynced", "unborn", "unborn-deferred"):
+                        old["last_sync_commit"] = None
+                    if case in ("error", "same-head", "late-hold", "timeout"):
+                        old["last_sync_commit"] = head
+                    deferred = case in ("deferred", "same-head", "late-hold", "timeout", "unborn-deferred")
+                    lock = state.parent / (".init.lock" if case == "same-head" else ".update.lock")
+                    if case == "late-hold":
+                        lock = base / ".repowise-workspace/.update.lock"
+                        (base / ".repowise-workspace.yaml").touch()
+                    if case in ("prior", "prior-error", "persist"):
+                        old["prune_refused_at"] = "old"
+                    if case == "no-proof":
+                        old.update(last_sync_commit=None, prune_refused_at=None)
+                    if case in ("restored", "null-hold"):
+                        commit = None if case == "null-hold" else "old"
+                        old.update(last_sync_commit=commit, prune_refused_at=commit, docs_mode="llm")
+                    if case != "fresh":
+                        state.parent.mkdir()
+                        state.write_text(json.dumps(old))
+                    calls = []
+
+                    def run(command, **kwargs):
+                        if command[0] != "repowise":
+                            return real_run(command, **kwargs)
+                        self.assertEqual(kwargs["cwd"], root)
+                        op = command[1]
+                        calls.append(op)
+                        output = ""
+                        diagnostic = ""
+                        if op != "init" or entry != "setup-repo":
+                            self.assertIn(str(root), command)
+                        rc = 0
+                        if op == "update":
+                            self.assertIn("--progress", command)
+                            if case in ("prior", "prior-error", "restored", "null-hold"):
+                                self.assertIn("--index-only", command)
+                            if case in ("current", "linked", "unsynced", "restored", "unborn"):
+                                state.write_text(json.dumps({"last_sync_commit": head}))
+                            elif case == "graph-error":
+                                state.write_text(json.dumps(dict(old, last_sync_commit=head,
+                                                                 pending_repair={"steps": ["Graph nodes persist"]})))
+                            elif case == "pending":
+                                state.write_text(json.dumps(dict(old, last_sync_commit=head)))
+                            elif deferred:
+                                lock.parent.mkdir(exist_ok=True)
+                                lock.touch()
+                                diagnostic = "Another `repowise update` is already running"
+                                if case == "same-head":
+                                    diagnostic = "A `repowise init` is running on this repo"
+                                    (state.parent / ".update.lock").touch()
+                                elif case == "late-hold":
+                                    diagnostic = "A workspace update is already running"
+                                elif case == "deferred":
+                                    (state.parent / ".init.lock").write_text('{"pid": 0}')
+                                    (base / ".repowise-workspace.yaml").write_text("repos: []")
+                                    (base / ".repowise-workspace").mkdir()
+                                    (base / ".repowise-workspace/.update.lock").touch()
+                                output = '{"event":"done","outcome":"deferred"}\n'
+                            else:
+                                rc = 1
+                                if case == "prior-error":
+                                    output = '{"event":"error","message":"unrelated failure"}\n'
+                                elif case != "error":
+                                    output = '{"event":"done","outcome":"prune_refused"}\n'
+                                    if case != "no-proof":
+                                        steps = ["Deleted-file prune (refused)"]
+                                        if case == "persist":
+                                            steps.append("Git persist")
+                                        old["pending_repair"] = {"steps": steps}
+                                        state.write_text(json.dumps(dict(old, prune_refused_at=old["last_sync_commit"])))
+                        if op == "init":
+                            state.parent.mkdir(exist_ok=True)
+                            if case not in ("fresh", "unsynced"):
+                                self.assertTrue({"--no-prose", "--no-seed", "--no-hook", "--no-workspace",
+                                                 "--no-agents", "--no-editor-setup"}.issubset(command))
+                            result = {"last_sync_commit": "old" if case == "stale" else head}
+                            if case == "held":
+                                result["prune_refused_at"] = "old"
+                            state.write_text(json.dumps(result))
+                        if rc and kwargs.get("check"):
+                            raise subprocess.CalledProcessError(rc, command, output=output)
+                        return subprocess.CompletedProcess(command, rc, output, "failed" if rc else diagnostic)
+
+                    def popen(command, **kwargs):
+                        if command[0] == "watcher":
+                            self.assertEqual(command[-1], str(root))
+                            calls.append("watcher")
+                            return self.Watcher()
+                        return real_popen(command, **kwargs)
+
+                    def wait(seconds):
+                        if case == "same-head" and calls[-1] == "wait":
+                            calls.append("wait-for-update")
+                            (state.parent / ".update.lock").unlink()
+                            return
+                        if deferred and calls[-1] == "update" and seconds == 1:
+                            calls.append("wait")
+                            if case != "timeout":
+                                result = {"last_sync_commit": head}
+                                if case == "late-hold":
+                                    result["prune_refused_at"] = head
+                                state.write_text(json.dumps(result))
+                                lock.unlink()
+
+                    stdout = io.StringIO()
+                    with mock.patch.object(subprocess, "run", side_effect=run), mock.patch.object(
+                        subprocess, "Popen", side_effect=popen
+                    ), mock.patch.object(kit.InstallPaths, "from_args", return_value=self.paths(base)), mock.patch.object(
+                        kit, "ensure_repowise_runtime", return_value=("uv", "repowise")
+                    ), mock.patch.object(bootstrap, "watch_command", return_value=["watcher"]), mock.patch.object(
+                        bootstrap.time, "sleep", side_effect=wait
+                    ), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+                        if entry == "startup":
+                            with contextlib.chdir(root):
+                                rc = bootstrap.main(["repowise"])
+                        elif entry == "refresh":
+                            with contextlib.chdir(linked):
+                                rc = bootstrap.main(["repowise", "--refresh", str(root)])
+                            self.assertFalse((linked / ".repowise").exists())
+                        else:
+                            rc = kit.main([entry, str(root)])
+                    ok = case in ("current", "recover", "prior", "restored", "fresh", "unborn",
+                                  "linked", "unsynced", "deferred", "same-head")
+                    self.assertEqual("wait" in calls, deferred)
+                    self.assertEqual("wait-for-update" in calls, case == "same-head")
+                    self.assertEqual(rc == 0, ok)
+                    self.assertEqual(calls.count("hook"), int(entry in ("startup", "setup-repo")))
+                    self.assertEqual(calls.count("update"), int(entry == "repowise-update" or case not in ("fresh", "unborn")))
+                    rebuild = case in ("recover", "prior", "held", "stale", "fresh")
+                    self.assertEqual(calls.count("init"), int(rebuild or (case == "unsynced" and entry == "startup")))
+                    self.assertEqual("watcher" in calls, ok and entry == "startup")
+                    self.assertEqual("mcp" in calls, ok and entry == "startup")
+                    self.assertEqual(bool(stdout.getvalue()), ok and entry in ("setup-repo", "repowise-update"))
+
     def test_bootstrap_initializes_once_and_always_installs_hook(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "repo"
@@ -2053,6 +2223,7 @@ class RepoWiseRuntimeTests(unittest.TestCase):
                     (root / ".repowise" / "state.json").write_text(
                         json.dumps({"last_sync_commit": "abc123"}), encoding="utf-8"
                     )
+                return subprocess.CompletedProcess(command, 0)
 
             def popen(command, **_kwargs):
                 calls.append(command)
@@ -2062,7 +2233,7 @@ class RepoWiseRuntimeTests(unittest.TestCase):
 
             def foreground(command, **_kwargs):
                 calls.append(command)
-                return subprocess.CompletedProcess(command, 0)
+                return subprocess.CompletedProcess(command, 0, "abc123")
 
             with mock.patch.object(bootstrap, "git_root", return_value=root), mock.patch.object(
                 bootstrap, "has_head", return_value=True
@@ -2098,6 +2269,7 @@ class RepoWiseRuntimeTests(unittest.TestCase):
                     state_path.write_text(
                         json.dumps({"last_sync_commit": "abc123"}), encoding="utf-8"
                     )
+                return subprocess.CompletedProcess(command, 0)
 
             with mock.patch.object(bootstrap, "git_root", return_value=root), mock.patch.object(
                 bootstrap, "has_head", return_value=True
@@ -2109,7 +2281,7 @@ class RepoWiseRuntimeTests(unittest.TestCase):
                 bootstrap.subprocess,
                 "run",
                 side_effect=lambda command, **_kwargs: calls.append(command)
-                or subprocess.CompletedProcess(command, 0),
+                or subprocess.CompletedProcess(command, 0, "abc123"),
             ), mock.patch.object(bootstrap.time, "sleep"), mock.patch.object(
                 bootstrap.sys, "platform", "linux"
             ):
@@ -2572,11 +2744,14 @@ class IntegrationTests(unittest.TestCase):
             git = GitFixture(root)
             git.commit("tracked.txt", "base\n")
             (root / ".repowise").mkdir()
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+            (root / ".repowise/state.json").write_text(json.dumps({"last_sync_commit": head}))
             calls = []
             paths = kit.InstallPaths(root, root / "codex", root / "skills", root / "kit")
 
             with mock.patch.object(
                 kit, "repowise_command", side_effect=lambda _root, *args, **_kwargs: calls.append(args)
+                or subprocess.CompletedProcess(args, 0)
             ), mock.patch.object(
                 kit,
                 "ensure_repowise_runtime",
@@ -4013,7 +4188,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertIn("`pwsh -File .\\doctor.ps1`", publication)
         self.assertIn("from the reviewed candidate", publication)
         self.assertIn("`Result: ready`", publication)
-        self.assertEqual(kit.KIT_VERSION, "0.27.0")
+        self.assertEqual(kit.KIT_VERSION, "0.27.1")
         self.assertNotIn("Version `0.22.0`", (ROOT / "README.md").read_text())
         self.assertNotIn("version 0.22.0", (ROOT / "CODEX-INSTALL-PROMPT.md").read_text())
 
