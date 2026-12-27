@@ -40,7 +40,7 @@ Preserve required structured formats and exact technical content. A prose prefer
 4. Update the smallest existing document that owns the fact.
 5. Remove or correct stale statements instead of adding a second explanation. Consolidate current decisions in their existing owner. Replace obsolete file links with direct Git references when their history is still needed.
 6. Use the `simple-english` skill in pragmatic mode.
-7. Keep code, commands, paths, identifiers, and quoted errors exact.
+7. Preserve technical meaning. Apply the [Delivery lifecycle](../delivery-lifecycle/references/delivery-lifecycle.md) path rules to examples, links and quoted errors.
 8. Make sure that examples can still run as written.
 9. Apply [Delivery lifecycle](../delivery-lifecycle/references/delivery-lifecycle.md).
 10. Apply [Review closure](../adversarial-review/references/review-closure.md) after Adversarial Review records a final clean result.

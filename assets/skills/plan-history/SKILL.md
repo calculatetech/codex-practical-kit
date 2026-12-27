@@ -88,7 +88,7 @@ If none is known, include:
 
     <!-- cpk-plan-spec: none -->
 
-Keep repository-relative paths. A deleted historical specification is referenced through Git in the text, not as a live capture marker.
+Apply the [Delivery lifecycle](../delivery-lifecycle/references/delivery-lifecycle.md) path rules when writing plans. Keep specification markers repository-relative. A deleted historical specification is referenced through Git in the text, not as a live capture marker.
 
 ## Implementation handoff
 

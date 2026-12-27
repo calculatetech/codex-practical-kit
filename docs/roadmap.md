@@ -33,6 +33,9 @@ No residual risk is accepted.
 
 ## Completed
 
+- ✅ **CPK-074 — Restore RepoWise edit detection and avoid duplicate refreshes.**
+- ✅ **CPK-073 — Prevent accidental disclosure of personal information in public repositories.**
+- ✅ **CPK-072 — Reuse passing checks and reserve full test suites for publication CI.**
 - ✅ **CPK-071 — Set source version 0.26.2 for the Astra and component updates.**
 - ✅ **CPK-070 — Update the kit’s managed components.**
 - ✅ **CPK-069 — Use GPT-6.3 Astra by default in the live Plan history test.**

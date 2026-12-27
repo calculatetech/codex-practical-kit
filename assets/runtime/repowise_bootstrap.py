@@ -25,8 +25,8 @@ INIT_ARGS = [
 WATCH_PATCH = (
     "from repowise.cli.commands import watch_cmd as w;"
     "original=w._event_paths;"
-    "w._event_paths=lambda event,root:set() if getattr(event,'event_type','') in "
-    "{'opened','closed','closed_no_write'} else original(event,root);"
+    "w._event_paths=lambda event,*args,**kwargs:set() if getattr(event,'event_type','') in "
+    "{'opened','closed','closed_no_write'} else original(event,*args,**kwargs);"
     "w.watch_command.main(args=__import__('sys').argv[1:],standalone_mode=False)"
 )
 

@@ -40,7 +40,7 @@ Establish external compatibility with an input oracle independent of the candida
 
 Label synthetic examples and state the accepted local requirement they prove. They do not establish observed provider behavior. Deterministic external fakes remain valid when their accepted inputs have this independent basis. If required provider semantics lack that basis, mark them unknown. Apply [Research first](../../research-first/SKILL.md) for missing external-contract evidence.
 
-Before implementation, record the discriminator, contrast, production path, required oracle, and planned check. Before review, run the named check and keep its result in the ignored task-result record. An aggregate suite result is supporting evidence only.
+Before implementation, record the discriminator, contrast, production path, required oracle, and planned check. Before review, keep a valid result for the named check in the ignored task-result record. Apply [Delivery lifecycle](../../delivery-lifecycle/references/delivery-lifecycle.md) to decide whether to reuse or run it. An aggregate suite result is supporting evidence only.
 
 ## Trace closure
 
